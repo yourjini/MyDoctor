@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
@@ -40,6 +40,13 @@ const SECONDARY_GROUPS: { label: string; items: LeafLink[] }[] = [
   //     { href: "/diary", label: "다이어리", icon: IconLock },
   //   ],
   // },
+  // 리포트 그룹 숨김 때 같이 빠졌던 조울 그래프 복구 (사용자 요청).
+  {
+    label: "란하 컨디션",
+    items: [
+      { href: "/health/chart", label: "조울 그래프", icon: IconChart },
+    ],
+  },
   {
     label: "비공개",
     items: [
@@ -193,7 +200,7 @@ export function Nav({ currentPerson }: { currentPerson?: Person } = {}) {
                   role="menu"
                   className="absolute right-0 top-full z-40 mt-1 w-64 overflow-hidden rounded-md border bg-card shadow-lg"
                 >
-                  <MoreContent isActive={isActive} onLogout={logout} />
+                  <MoreContent isActive={isActive} onLogout={logout} onNavigate={() => setMoreOpen(false)} />
                 </div>
               )}
             </div>
@@ -245,7 +252,12 @@ export function Nav({ currentPerson }: { currentPerson?: Person } = {}) {
         {moreOpen && (
           <div className="border-t bg-card sm:hidden">
             <div className="container-narrow max-h-[70vh] overflow-y-auto py-1">
-              <MoreContent isActive={isActive} onLogout={logout} />
+              <MoreContent
+                isActive={isActive}
+                onLogout={logout}
+                onNavigate={() => setMoreOpen(false)}
+                includePrimary
+              />
             </div>
           </div>
         )}
@@ -258,7 +270,12 @@ export function Nav({ currentPerson }: { currentPerson?: Person } = {}) {
       >
         <div className="mx-auto flex max-w-3xl items-stretch">
           {PRIMARY.map((l) => (
-            <BottomTab key={l.href} link={l} active={isActive(l.href)} />
+            <BottomTab
+              key={l.href}
+              link={l}
+              active={isActive(l.href)}
+              onNavigate={() => setMoreOpen(false)}
+            />
           ))}
           <button
             type="button"
@@ -279,16 +296,30 @@ export function Nav({ currentPerson }: { currentPerson?: Person } = {}) {
 }
 
 // ─── 공통 더보기 콘텐츠 (모바일·데스크탑 동일) ───────────────────
+// 모바일 햄버거 메뉴는 1차 메뉴까지 포함한 "전체 메뉴" 로 보여준다.
+// (데스크탑 드롭다운은 1차 탭이 상단바에 이미 있으므로 제외)
+const MAIN_GROUP: { label: string; items: LeafLink[] } = {
+  label: "메인",
+  items: [{ href: "/", label: "홈", icon: IconHome }, ...PRIMARY],
+};
+
 function MoreContent({
   isActive,
   onLogout,
+  onNavigate,
+  includePrimary = false,
 }: {
   isActive: (href: string) => boolean;
   onLogout: () => void;
+  onNavigate: () => void;
+  includePrimary?: boolean;
 }) {
+  const groups = includePrimary
+    ? [MAIN_GROUP, ...SECONDARY_GROUPS]
+    : SECONDARY_GROUPS;
   return (
     <div className="divide-y">
-      {SECONDARY_GROUPS.map((g) => (
+      {groups.map((g) => (
         <section key={g.label} className="p-2">
           <div className="px-2 py-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
             {g.label}
@@ -302,6 +333,7 @@ function MoreContent({
                   <Link
                     href={it.href}
                     role="menuitem"
+                    onClick={onNavigate}
                     className={cn(
                       "flex min-h-[40px] items-center gap-2.5 rounded-md px-2 py-2 text-sm",
                       active
@@ -332,11 +364,23 @@ function MoreContent({
   );
 }
 
-function BottomTab({ link, active }: { link: LeafLink; active: boolean }) {
+// 탭/메뉴 클릭 즉시 메뉴를 닫는다. 이전엔 pathname 이 바뀔 때(= 새 페이지
+// 서버 렌더 완료 후)에만 닫혀서, 실데이터로 수 초 걸리는 동안 메뉴가 그대로
+// 떠 있어 "눌러도 반응 없음" 으로 보였음.
+function BottomTab({
+  link,
+  active,
+  onNavigate,
+}: {
+  link: LeafLink;
+  active: boolean;
+  onNavigate: () => void;
+}) {
   const Icon = link.icon;
   return (
     <Link
       href={link.href}
+      onClick={onNavigate}
       className={cn(
         "flex flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[10px]",
         active ? "text-primary" : "text-muted-foreground",
@@ -345,7 +389,22 @@ function BottomTab({ link, active }: { link: LeafLink; active: boolean }) {
     >
       <Icon className={cn("h-5 w-5", active ? "stroke-[2.2]" : "stroke-[1.8]")} />
       <span className={cn(active && "font-medium")}>{link.short ?? link.label}</span>
+      <PendingBar />
     </Link>
+  );
+}
+
+// 링크 이동 대기 중 표시 (Link 자식에서만 동작). 탭 직후 바로 시각 피드백.
+function PendingBar() {
+  const { pending } = useLinkStatus();
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "h-0.5 w-6 rounded-full bg-primary transition-opacity",
+        pending ? "animate-pulse opacity-100" : "opacity-0",
+      )}
+    />
   );
 }
 
