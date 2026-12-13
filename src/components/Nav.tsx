@@ -2,7 +2,7 @@
 
 import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import type { Person } from "@/lib/people";
 import { PersonSwitcher } from "./PersonSwitcher";
@@ -102,6 +102,43 @@ export function Nav({ currentPerson }: { currentPerson?: Person } = {}) {
     setMoreOpen(false);
   }, [pathname]);
 
+  // 모바일 드로어 높이 = 화면에서 (드로어 시작 위치 ~ 하단 탭바 위) 까지.
+  // 고정 70vh 였을 땐 작은 폰·가로 모드에서 드로어 아래쪽이 하단 탭바 밑으로
+  // 들어가 '관리자'·'로그아웃' 등을 누를 수 없었음. 회전·주소창 변화에도
+  // 다시 계산.
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const tabBarRef = useRef<HTMLDivElement>(null);
+  const [drawerMaxH, setDrawerMaxH] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    if (!moreOpen) return;
+    function measure() {
+      const d = drawerRef.current;
+      if (!d) return;
+      const top = d.getBoundingClientRect().top;
+      const tab = tabBarRef.current?.getBoundingClientRect().height ?? 0;
+      setDrawerMaxH(Math.max(120, Math.floor(window.innerHeight - top - tab)));
+    }
+    measure();
+    window.addEventListener("resize", measure);
+    window.visualViewport?.addEventListener("resize", measure);
+    return () => {
+      window.removeEventListener("resize", measure);
+      window.visualViewport?.removeEventListener("resize", measure);
+    };
+  }, [moreOpen]);
+
+  // 모바일 드로어가 열려 있는 동안 뒤 페이지 스크롤 잠금 (딤 위를 쓸어도
+  // 뒤 페이지가 움직이지 않게). 데스크탑 드롭다운은 잠그지 않음.
+  useEffect(() => {
+    if (!moreOpen) return;
+    if (!window.matchMedia("(max-width: 639px)").matches) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [moreOpen]);
+
   // Escape 로 닫기
   useEffect(() => {
     if (!moreOpen) return;
@@ -198,7 +235,7 @@ export function Nav({ currentPerson }: { currentPerson?: Person } = {}) {
               {moreOpen && (
                 <div
                   role="menu"
-                  className="absolute right-0 top-full z-40 mt-1 w-64 overflow-hidden rounded-md border bg-card shadow-lg"
+                  className="absolute right-0 top-full z-40 mt-1 max-h-[calc(100dvh-5rem)] w-64 overflow-y-auto overscroll-contain rounded-md border bg-card shadow-lg"
                 >
                   <MoreContent isActive={isActive} onLogout={logout} onNavigate={() => setMoreOpen(false)} />
                 </div>
@@ -251,7 +288,11 @@ export function Nav({ currentPerson }: { currentPerson?: Person } = {}) {
         {/* 모바일 더보기 드로어 (상단바 아래로 펼침) */}
         {moreOpen && (
           <div className="border-t bg-card sm:hidden">
-            <div className="container-narrow max-h-[70vh] overflow-y-auto py-1">
+            <div
+              ref={drawerRef}
+              className="container-narrow max-h-[70vh] overflow-y-auto overscroll-contain py-1"
+              style={drawerMaxH ? { maxHeight: drawerMaxH } : undefined}
+            >
               <MoreContent
                 isActive={isActive}
                 onLogout={logout}
@@ -265,6 +306,7 @@ export function Nav({ currentPerson }: { currentPerson?: Person } = {}) {
 
       {/* ─── 모바일 하단 탭 바 ───────────────────────────────── */}
       <div
+        ref={tabBarRef}
         className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 backdrop-blur sm:hidden"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
@@ -382,7 +424,7 @@ function BottomTab({
       href={link.href}
       onClick={onNavigate}
       className={cn(
-        "flex flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[10px]",
+        "relative flex flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[10px]",
         active ? "text-primary" : "text-muted-foreground",
       )}
       aria-current={active ? "page" : undefined}
@@ -401,7 +443,7 @@ function PendingBar() {
     <span
       aria-hidden
       className={cn(
-        "h-0.5 w-6 rounded-full bg-primary transition-opacity",
+        "absolute left-1/2 top-0 h-0.5 w-8 -translate-x-1/2 rounded-full bg-primary transition-opacity",
         pending ? "animate-pulse opacity-100" : "opacity-0",
       )}
     />
