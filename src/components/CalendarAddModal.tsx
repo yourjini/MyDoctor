@@ -47,14 +47,15 @@ export function CalendarAddModal({
     };
   }, [onClose]);
 
+  // z-50: 상단바·하단 탭바(z-40)보다 위. 낮으면 저장 버튼이 탭바에 가려짐.
   return (
     <div
-      className="fixed inset-0 z-30 flex items-end justify-center bg-black/40 sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full max-w-md flex-col rounded-t-xl bg-card shadow-lg sm:max-h-[85vh] sm:rounded-xl"
+        className="flex max-h-[92dvh] w-full max-w-md flex-col rounded-t-xl bg-card shadow-lg sm:max-h-[85dvh] sm:rounded-xl"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
         {/* 헤더: 날짜 + 종류 드롭다운 + 닫기 (sticky — 스크롤해도 유지) */}
